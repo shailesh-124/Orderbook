@@ -9,6 +9,14 @@ using Clock = std::chrono::steady_clock;
 
 struct Command { int op; Num id; Side side; Type type; Num price, qty; };
 
+static void report(const char* name, std::vector<long long>& v) {
+    if (v.empty()) return;
+    std::sort(v.begin(), v.end());
+    auto at = [&](double p) { return v[std::size_t(p * double(v.size() - 1))]; };
+    std::cout << name << " ns: p50=" << at(.50) << " p99=" << at(.99) << " p99.9=" << at(.999)
+              << " samples=" << v.size() << '\n';
+}
+
 int main() {
     // Mix: 55% limit, 5% market, 5% IOC, 5% FOK, 20% cancel, 10% modify
     std::mt19937_64 rng(12345);
@@ -42,5 +50,22 @@ int main() {
     for (const auto& c : commands) run(first, c, out);
     std::chrono::duration<double> seconds = Clock::now() - start;
     std::cout << "commands/sec: " << Num(double(commands.size()) / seconds.count()) << '\n';
+
+    // Pass 2: latency. "match" = any command that traded. Rejections are skipped.
+    OrderBook second;
+    std::vector<long long> add, cancel, match;
+    for (const auto& c : commands) {
+        auto t0 = Clock::now();
+        run(second, c, out);
+        auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - t0).count();
+        if (out.empty() || out[0].kind == Kind::Reject) continue;
+        bool traded = std::any_of(out.begin(), out.end(), [](const Event& e) { return e.kind == Kind::Trade; });
+        if (traded) match.push_back(ns);
+        else if (c.op == 0) add.push_back(ns);
+        else if (c.op == 1) cancel.push_back(ns);
+    }
+    report("add", add);
+    report("cancel", cancel);
+    report("match", match);
 }
 
