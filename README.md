@@ -6,3 +6,8 @@
     cmake --build build -j
     ctest --test-dir build --output-on-failure
     python3 evaluate.py . --week 1
+
+## Run and benchmark
+    ./build/orderbook commands.txt
+    ./build/orderbook_bench
+    python3 evaluate.py . --week 4 --sanitize
